@@ -11,7 +11,7 @@ interface AuthContextType {
   login: (credentials: LoginCredentials) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
   loginWithApple: () => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
   updateUser: (userData: Partial<User>) => void;
 }
 
@@ -44,7 +44,19 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       setIsLoading(false);
     };
 
+    // Listen for auth failures from API client
+    const handleAuthLogout = () => {
+      setToken(null);
+      setUser(null);
+      toast.error('Session expired. Please log in again.');
+    };
+
+    window.addEventListener('auth:logout', handleAuthLogout);
     initializeAuth();
+
+    return () => {
+      window.removeEventListener('auth:logout', handleAuthLogout);
+    };
   }, [token, setToken]);
 
   const login = async (credentials: LoginCredentials) => {
@@ -94,12 +106,20 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   };
 
-  const logout = () => {
-    setToken(null);
-    setUser(null);
-    // TODO: Call backend logout endpoint
-    authService.logout();
-    toast.info('You have been logged out.');
+  const logout = async () => {
+    try {
+      // Clear local state first to ensure UI updates immediately
+      setToken(null);
+      setUser(null);
+      
+      // Then call backend logout endpoint
+      await authService.logout();
+      toast.info('You have been logged out.');
+    } catch (error) {
+      // Even if backend logout fails, we've already cleared local state
+      console.error('Logout error:', error);
+      toast.warn('Logged out locally. Some cleanup may have failed.');
+    }
   };
 
   const updateUser = (userData: Partial<User>) => {
